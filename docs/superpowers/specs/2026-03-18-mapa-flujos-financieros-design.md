@@ -15,6 +15,8 @@ An interactive web application that visualizes global financial flows on an anim
 
 ## Stack
 
+### MVP
+
 | Layer | Technology |
 |---|---|
 | Frontend framework | React 18 + Vite + TypeScript (strict) |
@@ -26,7 +28,12 @@ An interactive web application that visualizes global financial flows on an anim
 | Data fetching | React Query |
 | Backend / API | FastAPI (Python) |
 | Database | DuckDB (queries on Parquet files) |
-| AI / Chat | Anthropic Claude API (claude-sonnet) — V2 |
+
+### V2 additions
+
+| Layer | Technology |
+|---|---|
+| AI / Chat | Anthropic Claude API (claude-sonnet) |
 
 ---
 
@@ -44,10 +51,15 @@ MGFF/
 │   └── ...
 ├── data-pipeline/
 │   └── generate_synthetic.py  ← generates flows.parquet + countries.parquet
+│                                 outputs directly to backend/data/processed/
 └── docs/
 ```
 
-Root `package.json` includes a `dev` script using `concurrently` to start frontend and backend simultaneously.
+Root `package.json` includes:
+- `"dev"` script: uses `concurrently` to start frontend (Vite) and backend (uvicorn) simultaneously
+- `"generate"` script: runs `python data-pipeline/generate_synthetic.py` to populate `backend/data/processed/`
+
+The `generate_synthetic.py` script writes its output directly to `backend/data/processed/` (creates the directory if needed). Run `npm run generate` once before `npm run dev`.
 
 ---
 
@@ -57,15 +69,17 @@ Root `package.json` includes a `dev` script using `concurrently` to start fronte
 - `GlobeView` component with synthetic data hardcoded in `src/data/mockFlows.ts`
 - No backend required
 - Globe shows animated arcs between 30 countries
+- State bridge: `filtersStore` is shared between `Navbar` (writes filter changes) and `GlobeView` (reads to recompute visible arcs)
 
 **Phase 2 — Controls and side panel**
 - `FlowTypeFilter`, `YearSlider`, `CountryPanel` components
 - State in Zustand stores
-- Filters mutate in-memory data
+- Filters recompute the in-memory arc data via `useMemo` in `GlobeView`
 
 **Phase 3 — Backend connected**
 - FastAPI + DuckDB serve the same synthetic data (now in Parquet)
 - Frontend replaces mocks with React Query calling `/api/flows`
+- `mockFlows.ts` is deleted
 
 ---
 
@@ -76,15 +90,15 @@ Root `package.json` includes a `dev` script using `concurrently` to start fronte
 ```
 App
 ├── Navbar
-│   ├── FlowTypeFilter       ← toggle buttons per flow type
-│   └── YearSlider           ← scrubber 2000–2023
-├── GlobeView                ← globe.gl, occupies center
-│   ├── ArcLayer             ← animated arcs
-│   └── CountryMarker        ← white dots
-└── CountryPanel             ← slide-in on country click
+│   ├── FlowTypeFilter       ← toggle buttons per flow type (writes filtersStore)
+│   └── YearSlider           ← scrubber 2000–2023 (writes filtersStore)
+├── GlobeView                ← globe.gl, occupies center (reads filtersStore)
+└── CountryPanel             ← slide-in on country click (reads globeStore)
     ├── CountryBarChart      ← top 5 partners (D3)
     └── FlowDetails          ← breakdown by type
 ```
+
+**Note on `globe.gl` architecture:** `globe.gl` is an imperative, canvas-based library. All configuration (arc data, point data, colors, callbacks) is passed as props to a single `<Globe>` element — it does not accept React children. `ArcLayer` and `CountryMarker` in the folder structure are **logical modules** (hooks or configuration helpers), not rendered JSX children. They export configuration objects/functions that are composed into the single `<Globe>` props in `GlobeView.tsx`.
 
 ### Folder Structure
 
@@ -92,9 +106,9 @@ App
 frontend/src/
 ├── components/
 │   ├── Globe/
-│   │   ├── GlobeView.tsx
-│   │   ├── ArcLayer.tsx
-│   │   └── CountryMarker.tsx
+│   │   ├── GlobeView.tsx         ← single <Globe> element, composes arc/point config
+│   │   ├── arcConfig.ts          ← arc data + color/stroke config helpers (not JSX)
+│   │   └── pointConfig.ts        ← point/marker config helpers (not JSX)
 │   ├── Panels/
 │   │   ├── CountryPanel.tsx
 │   │   └── FlowDetails.tsx
@@ -104,13 +118,13 @@ frontend/src/
 │   └── Charts/
 │       └── CountryBarChart.tsx
 ├── store/
-│   ├── globeStore.ts         ← selected country, camera point
+│   ├── globeStore.ts         ← selected country ISO3, camera POV
 │   └── filtersStore.ts       ← active flow type, selected year
 ├── hooks/
 │   ├── useFlows.ts           ← React Query for flows
 │   └── useCountry.ts         ← country data
 ├── data/
-│   └── mockFlows.ts          ← synthetic data (Phase 1 only)
+│   └── mockFlows.ts          ← synthetic data (Phase 1–2 only, deleted in Phase 3)
 ├── types/
 │   └── index.ts
 └── utils/
@@ -125,7 +139,11 @@ frontend/src/
 - **`globeStore`**: selected country ISO3, camera POV
 - **`filtersStore`**: active flow type (`FDI | REMITTANCES | TRADE_EXPORT | TRADE_IMPORT | DEBT`), selected year
 
-Hooks `useFlows` and `useCountry` read from these stores and drive React Query.
+`filtersStore` is the shared state bridge: `Navbar` writes to it, `GlobeView` reads from it and recomputes visible arcs with `useMemo`. Hooks `useFlows` and `useCountry` also read from these stores to build their React Query cache keys.
+
+### TypeScript and globe.gl
+
+`globe.gl` has incomplete type definitions. To avoid `any` leakage while maintaining TypeScript strict mode, create a `src/types/globe.d.ts` shim with typed interfaces for the props used in this project. Casting to `unknown` then to the shim type is acceptable at the `<Globe>` boundary; no `any` elsewhere.
 
 ### Design System
 
@@ -151,6 +169,14 @@ const FLOW_COLORS = {
 
 Fonts: Inter for UI, JetBrains Mono for numbers. Glassmorphism on side panels (`backdrop-blur + bg-opacity`).
 
+### Responsive Layout
+
+The app targets desktop-first with touch support for mobile:
+
+- **Desktop (≥1024px):** Globe occupies full center, `CountryPanel` slides in from the right (340px fixed width).
+- **Mobile (<768px):** Globe is full-screen. `CountryPanel` slides up from the bottom (60% viewport height). `Navbar` collapses: `FlowTypeFilter` into a horizontal scroll row, `YearSlider` stacked below.
+- `globe.gl` supports touch events natively (rotate, pinch-to-zoom).
+
 ---
 
 ## Globe Configuration (globe.gl)
@@ -158,12 +184,14 @@ Fonts: Inter for UI, JetBrains Mono for numbers. Glassmorphism on side panels (`
 ```typescript
 {
   backgroundColor: '#0a0a0f',
+  // NOTE: requires internet access (CDN). Falls back to solid-color globe if offline.
   globeImageUrl: '//unpkg.com/three-globe/example/img/earth-night.jpg',
   atmosphereColor: '#3a86ff',
   atmosphereAltitude: 0.15,
   arcColor: (flow) => getFlowColor(flow.flow_type),
   arcAltitude: 0.3,
-  arcStroke: (flow) => Math.log(flow.value_usd) / 10,
+  // value_usd is always >= 10 (million USD) in synthetic data, so Math.log is always > 0
+  arcStroke: (flow) => Math.log(Math.max(flow.value_usd, 10)) / 10,
   arcDashLength: 0.4,
   arcDashGap: 0.2,
   arcDashAnimateTime: 2000,
@@ -172,6 +200,8 @@ Fonts: Inter for UI, JetBrains Mono for numbers. Glassmorphism on side panels (`
   pointRadius: 0.4,
 }
 ```
+
+**Texture note:** `globeImageUrl` loads from unpkg CDN — internet access is required during local development. If offline, the globe falls back to a solid-color sphere (see Error Handling). A local copy of the texture can optionally be placed in `frontend/public/earth-night.jpg` and referenced as `/earth-night.jpg`.
 
 **Performance constraint:** max 500 arcs visible simultaneously. If more data exists, show only the highest-value flows. Use `useMemo` aggressively.
 
@@ -187,7 +217,7 @@ backend/
 │   └── countries.py     ← GET /api/countries/{iso3}
 ├── services/
 │   ├── db.py            ← singleton DuckDB connection + query helpers
-│   └── cache.py         ← in-memory cache (TTL 5 min) with functools.lru_cache
+│   └── cache.py         ← in-memory cache using cachetools.TTLCache (TTL 5 min)
 └── data/
     └── processed/
         ├── flows.parquet
@@ -200,14 +230,41 @@ No ORM. Direct SQL queries on Parquet files. DuckDB handles analytical aggregati
 
 **`GET /api/flows`**
 ```
-Query params: flow_type, year_from, year_to, source, target, limit
-Response: { flows: [...], total: int, metadata: { year_range: [...] } }
+Query params: flow_type, year_from, year_to, source, target, limit (default 500)
+Response:
+{
+  "flows": [
+    { "source": "USA", "target": "ARG", "year": 2022, "value_usd": 1250.5, "flow_type": "FDI" }
+  ],
+  "total": 4823,
+  "metadata": {
+    "year_range": [2000, 2023]   // [min_year, max_year] tuple — always two integers
+  }
+}
 ```
 
 **`GET /api/countries/{iso3}`**
 ```
-Response: { iso3, name, region, lat, lon, summary: { top_partners, top_flow_type, totals } }
+Response:
+{
+  "iso3": "ARG",
+  "name": "Argentina",
+  "region": "South America",
+  "lat": -38.4161,
+  "lon": -63.6167,
+  "summary": {
+    // top_partners: top 5 countries by total value_usd summed across all years
+    // and the currently active flow_type (defaults to FDI if not specified).
+    // Query param: flow_type (optional, defaults to FDI)
+    "top_partners": ["USA", "BRA", "ESP", "CHN", "DEU"],
+    "top_flow_type": "FDI",
+    "total_inbound_usd": 85000,
+    "total_outbound_usd": 12000
+  }
+}
 ```
+
+**Top partners ranking metric:** sum of `value_usd` across all years for the specified `flow_type`. "Partner" means the other country in a flow where the queried country is either source or target.
 
 ### Parquet Schema
 
@@ -217,9 +274,10 @@ flows.parquet:
   source_country: string (ISO3)
   target_country: string (ISO3)
   year: integer
-  value_usd: float (millions)
+  value_usd: float (millions, minimum 10.0)
   flow_type: enum [FDI, REMITTANCES, TRADE_EXPORT, TRADE_IMPORT, DEBT]
-  direction: enum [inbound, outbound]
+  // direction is derived (not stored): inbound = this country is target, outbound = source
+  // The direction field is NOT in the schema; directionality is computed at query time.
 
 countries.parquet:
   iso3: string
@@ -235,7 +293,8 @@ countries.parquet:
 
 - 30 countries (largest GDPs + regional representation)
 - FDI flows between all relevant pairs, years 2000–2023
-- Values realistically scaled by country GDP (not pure random)
+- Values realistically scaled by country GDP — minimum `value_usd` is **10.0** (million USD)
+- Output written directly to `backend/data/processed/` (directory created if absent)
 - Output: `flows.parquet` (~50k rows), `countries.parquet` (30 rows with lat/lon)
 
 ---
@@ -243,13 +302,15 @@ countries.parquet:
 ## Data Flow
 
 ```
-generate_synthetic.py → flows.parquet
+npm run generate
+  → data-pipeline/generate_synthetic.py
+  → backend/data/processed/{flows,countries}.parquet
                               ↓
-                        DuckDB (backend)
+                        DuckDB (backend, npm run dev)
                               ↓  HTTP REST
                         React Query (frontend)
                               ↓
-                        Zustand stores
+                        Zustand stores (filtersStore, globeStore)
                               ↓
                         globe.gl (render)
 ```
@@ -259,9 +320,9 @@ generate_synthetic.py → flows.parquet
 ## Error Handling
 
 - **Frontend:** React Query handles retries (2 attempts). `isLoading`/`isError` states show skeletons or inline messages — no global crashes.
-- **Globe:** Empty `arcsData` shows the planet without arcs (doesn't break). Texture load failure falls back to solid-color globe.
+- **Globe:** Empty `arcsData` shows the planet without arcs (doesn't break). Texture load failure (e.g., offline) falls back to a solid `#1a237e` dark-blue globe via `onGlobeReady` error handler.
 - **Backend:** Standard HTTP errors (422 for invalid params, 500 with generic message). No stack traces exposed to client.
-- **Missing data:** Country panel shows "Sin datos disponibles" instead of empty chart.
+- **Missing data:** Country panel shows "Sin datos disponibles" instead of an empty chart.
 
 ---
 
@@ -279,8 +340,8 @@ generate_synthetic.py → flows.parquet
 - Globe loads in under 3 seconds
 - Arcs animate smoothly without framerate drops
 - Changing the year updates arcs in under 500ms
-- Country panel shows real data from DuckDB
-- App works on mobile (touch globe)
+- Country panel shows data from DuckDB (synthetic)
+- App works on mobile (touch globe, responsive layout)
 - Zero TypeScript errors (`tsc --noEmit` clean)
 
 ---
@@ -288,21 +349,21 @@ generate_synthetic.py → flows.parquet
 ## Feature Roadmap
 
 ### MVP (current scope)
-1. Functional 3D globe with animated FDI arcs (top 50 flow countries)
+1. Functional 3D globe with animated FDI arcs (top 500 flows by value)
 2. Flow type filter (toggle buttons)
 3. Country side panel on click — top 5 partners + mini bar chart
 4. Timeline scrubber — year 2000–2023, globe updates
 5. Synthetic data loaded in DuckDB
 
 ### V1
-6. Multiple datasets (Remittances, Trade)
+6. Multiple datasets (Remittances, Trade — real data from UNCTAD / World Bank)
 7. 2D Heatmap view (toggle)
 8. Ranking panel — top 10 countries by inbound/outbound flow
 9. Historical evolution chart (D3 line chart)
 10. "Animated history" mode — auto-play advancing years
 
 ### V2
-11. AI Chat — natural language input animates the globe with response
+11. AI Chat — natural language input animates the globe with response (Claude API)
 12. Anomaly detection — highlight flows that grew >200% YoY
 13. Export as image/video
 14. Country comparison — split screen mode
@@ -314,8 +375,9 @@ generate_synthetic.py → flows.parquet
 - `globe.gl` is not SSR-compatible. With Vite this is not an issue.
 - CORS: `CORSMiddleware` in FastAPI configured for `http://localhost:5173`
 - Chat rate limiting (V2): 10 requests/minute per session
-- TypeScript strict mode, no `any`
+- TypeScript strict mode, no `any` — use `src/types/globe.d.ts` shim for globe.gl types
 - Small components with single responsibility
 - Custom hooks for all data logic
 - Comments in English, UI messages in Spanish
 - Design constants centralized in `src/utils/theme.ts`
+- `cachetools` must be added to `requirements.txt` for TTLCache
