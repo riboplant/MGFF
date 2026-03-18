@@ -192,10 +192,9 @@ def fetch_remittances(
     Snapshot years 2010, 2017, 2021 are directly observed.
     All other years are modeled.
     """
+    use_cache = session is None
     if session is None:
         session = requests.Session()
-
-    use_cache = session.__class__.__name__ == "Session"
 
     # Load all three snapshots
     snapshot_matrices = {}
@@ -206,6 +205,9 @@ def fetch_remittances(
             logger.info(f"Remittances: {year} snapshot → {len(snapshot_matrices[year])} pairs")
         except Exception as e:
             logger.error(f"Remittances: failed to load {year} snapshot: {e}")
+            # Re-raise intentionally — all three snapshots (2010, 2017, 2021) are required
+            # for interpolation. A missing snapshot means we cannot produce valid time series.
+            # build.py's outer try/except will catch this and skip remittances entirely.
             raise
 
     # Find all country pairs present in ALL three snapshots

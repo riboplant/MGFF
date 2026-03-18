@@ -25,6 +25,10 @@ from services import db as _db  # noqa: E402
 @app.post("/api/admin/reload")
 def reload_data():
     # Dev-only endpoint — no authentication. Do NOT expose in production.
+    # Guarded by APP_ENV check; returns 404 in any non-development environment.
+    if os.getenv("APP_ENV", "development") != "development":
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404)
     _db.reset()
     return {"status": "reloaded"}
 

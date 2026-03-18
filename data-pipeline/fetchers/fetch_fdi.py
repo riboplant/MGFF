@@ -136,13 +136,11 @@ def fetch_fdi(
         reporters: list of ISO2 codes (defaults to OECD_REPORTERS).
         session: optional requests.Session for testing.
     """
+    use_cache = session is None
     if session is None:
         session = requests.Session()
     if reporters is None:
         reporters = OECD_REPORTERS
-
-    # Skip cache when using an injected session (test mode)
-    use_cache = session.__class__.__name__ == "Session"
 
     all_rows = []
     for iso2 in reporters:
