@@ -5,7 +5,7 @@ import { useGlobeStore } from '../../store/globeStore'
 import { useFlows } from '../../hooks/useFlows'
 import { MOCK_COUNTRIES } from '../../data/mockCountries'
 import { buildArcData, type ArcDatum } from './arcConfig'
-import { clampArcs, arcAltitudeForValue } from '../../utils/geoUtils'
+import { clampArcs, arcAltitudeForValue, arcAltitudeForDistance } from '../../utils/geoUtils'
 import { getFlowColor } from '../../utils/colorScale'
 
 export function GlobeView() {
@@ -47,7 +47,10 @@ export function GlobeView() {
       .arcEndLat((d) => (d as ArcDatum).endLat)
       .arcEndLng((d) => (d as ArcDatum).endLng)
       .arcColor((d) => getFlowColor((d as ArcDatum).flow.flow_type))
-      .arcAltitude(0.3)
+      .arcAltitude((d) => arcAltitudeForDistance(
+        (d as ArcDatum).startLat, (d as ArcDatum).startLng,
+        (d as ArcDatum).endLat, (d as ArcDatum).endLng,
+      ))
       .arcStroke((d) => arcAltitudeForValue((d as ArcDatum).flow.value_usd))
       .arcDashLength(0.4)
       .arcDashGap(0.2)
