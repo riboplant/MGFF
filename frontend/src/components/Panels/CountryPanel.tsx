@@ -2,17 +2,21 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useGlobeStore } from '../../store/globeStore'
 import { useFiltersStore } from '../../store/filtersStore'
 import { useCountry } from '../../hooks/useCountry'
-import { MOCK_COUNTRIES } from '../../data/mockCountries'
+import type { Country } from '../../types'
 import { CountryBarChart } from '../Charts/CountryBarChart'
 import { getFlowColor } from '../../utils/colorScale'
 import { formatUSD } from '../../utils/formatters'
 
-export function CountryPanel() {
+interface Props {
+  countries: Country[]
+}
+
+export function CountryPanel({ countries }: Props) {
   const { selectedCountry, setSelectedCountry } = useGlobeStore()
   const { flowType } = useFiltersStore()
   const { data: countryDetail, isLoading, isError } = useCountry()
 
-  const country = MOCK_COUNTRIES.find((c) => c.iso3 === selectedCountry)
+  const country = countries.find((c) => c.iso3 === selectedCountry)
 
   const topPartners = countryDetail?.summary.top_partners.map((iso3) => {
     const approxValue =

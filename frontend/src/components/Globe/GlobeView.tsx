@@ -3,27 +3,32 @@ import Globe from 'globe.gl'
 import type { Country } from '../../types'
 import { useGlobeStore } from '../../store/globeStore'
 import { useFlows } from '../../hooks/useFlows'
-import { MOCK_COUNTRIES } from '../../data/mockCountries'
 import { buildArcData, type ArcDatum } from './arcConfig'
 import { clampArcs, arcAltitudeForValue, arcAltitudeForDistance } from '../../utils/geoUtils'
 import { getFlowColor } from '../../utils/colorScale'
 
-export function GlobeView() {
+interface Props {
+  countries: Country[]
+}
+
+export function GlobeView({ countries }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const globeRef = useRef<ReturnType<typeof Globe> | null>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const globeRef = useRef<any>(null)
   const { setSelectedCountry } = useGlobeStore()
   const { data } = useFlows()
 
   const arcData = useMemo(() => {
     if (!data?.flows) return []
-    return buildArcData(clampArcs(data.flows), MOCK_COUNTRIES)
-  }, [data])
+    return buildArcData(clampArcs(data.flows), countries)
+  }, [data, countries])
 
   useEffect(() => {
     if (!containerRef.current) return
     const container = containerRef.current
 
-    const globe = Globe()(container)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const globe = new (Globe as any)(container)
     globeRef.current = globe
 
     globe
@@ -34,24 +39,24 @@ export function GlobeView() {
       .width(container.clientWidth)
       .height(container.clientHeight)
       // Points
-      .pointsData(MOCK_COUNTRIES)
-      .pointLat((d) => (d as Country).lat)
-      .pointLng((d) => (d as Country).lon)
+      .pointsData(countries)
+      .pointLat((d: object) => (d as Country).lat)
+      .pointLng((d: object) => (d as Country).lon)
       .pointColor(() => '#ffffff')
       .pointAltitude(0.01)
       .pointRadius(0.4)
-      .onPointClick((d) => setSelectedCountry((d as Country).iso3))
+      .onPointClick((d: object) => setSelectedCountry((d as Country).iso3))
       // Arcs
-      .arcStartLat((d) => (d as ArcDatum).startLat)
-      .arcStartLng((d) => (d as ArcDatum).startLng)
-      .arcEndLat((d) => (d as ArcDatum).endLat)
-      .arcEndLng((d) => (d as ArcDatum).endLng)
-      .arcColor((d) => getFlowColor((d as ArcDatum).flow.flow_type))
-      .arcAltitude((d) => arcAltitudeForDistance(
+      .arcStartLat((d: object) => (d as ArcDatum).startLat)
+      .arcStartLng((d: object) => (d as ArcDatum).startLng)
+      .arcEndLat((d: object) => (d as ArcDatum).endLat)
+      .arcEndLng((d: object) => (d as ArcDatum).endLng)
+      .arcColor((d: object) => getFlowColor((d as ArcDatum).flow.flow_type))
+      .arcAltitude((d: object) => arcAltitudeForDistance(
         (d as ArcDatum).startLat, (d as ArcDatum).startLng,
         (d as ArcDatum).endLat, (d as ArcDatum).endLng,
       ))
-      .arcStroke((d) => arcAltitudeForValue((d as ArcDatum).flow.value_usd))
+      .arcStroke((d: object) => arcAltitudeForValue((d as ArcDatum).flow.value_usd))
       .arcDashLength(0.4)
       .arcDashGap(0.2)
       .arcDashAnimateTime(2000)
@@ -70,6 +75,10 @@ export function GlobeView() {
   useEffect(() => {
     globeRef.current?.arcsData(arcData)
   }, [arcData])
+
+  useEffect(() => {
+    globeRef.current?.pointsData(countries)
+  }, [countries])
 
   return (
     <div

@@ -16,6 +16,7 @@ export interface Flow {
 
 export interface Country {
   iso3: string
+  iso2: string
   name: string
   name_es: string
   region: string
