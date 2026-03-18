@@ -500,3 +500,7 @@ backend/data/raw/
 backend/data/processed/
 *.parquet
 .env
+
+# Data pipeline cache
+data-pipeline/cache/**
+!data-pipeline/cache/**/.gitkeep
