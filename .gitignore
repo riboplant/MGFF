@@ -489,3 +489,12 @@ $RECYCLE.BIN/
 
 # Git worktrees
 .worktrees/
+
+# Project-specific
+node_modules/
+frontend/dist/
+backend/venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/data/processed/
+*.parquet
