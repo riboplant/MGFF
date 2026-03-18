@@ -4,7 +4,7 @@
   "workspaces": ["frontend"],
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace=frontend\" \"cd backend && uvicorn main:app --reload --port 8000\"",
-    "generate": "python data-pipeline/generate_synthetic.py",
+    "generate": "python data-pipeline/build.py",
     "test": "npm run test --workspace=frontend && cd backend && python -m pytest"
   },
   "devDependencies": {
