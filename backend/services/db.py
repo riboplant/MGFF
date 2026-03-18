@@ -27,3 +27,9 @@ def query(sql: str, params: list | None = None) -> list[dict]:
     else:
         result = conn.execute(sql).fetchdf()
     return result.to_dict(orient="records")
+
+
+def reset() -> None:
+    """Destroy the singleton connection so the next call to get_connection() reloads Parquet."""
+    global _conn
+    _conn = None

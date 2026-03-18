@@ -54,3 +54,23 @@ def test_country_usa_returns_200():
 def test_country_not_found():
     response = client.get("/api/countries/ZZZ")
     assert response.status_code == 404
+
+
+def test_countries_list_returns_200():
+    response = client.get("/api/countries")
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data, list)
+    assert len(data) > 0
+    first = data[0]
+    assert "iso3" in first
+    assert "flag_emoji" in first
+    assert "iso2" in first
+
+
+def test_countries_list_is_sorted_by_name():
+    response = client.get("/api/countries")
+    assert response.status_code == 200
+    data = response.json()
+    names = [c["name"] for c in data]
+    assert names == sorted(names)

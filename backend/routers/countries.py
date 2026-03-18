@@ -14,6 +14,17 @@ def _safe(value) -> float:
 router = APIRouter()
 
 
+@router.get("/countries")
+def list_countries():
+    key = cache.cache_key("all_countries")
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    result = db.query("SELECT * FROM countries ORDER BY name")
+    cache.set(key, result)
+    return result
+
+
 @router.get("/countries/{iso3}")
 def get_country(iso3: str, flow_type: Optional[str] = Query("FDI")):
     key = cache.cache_key("country", iso3, flow_type)
