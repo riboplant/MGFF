@@ -4,9 +4,9 @@ import type { Country } from '../../types'
 import { useGlobeStore } from '../../store/globeStore'
 import { useFlows } from '../../hooks/useFlows'
 import { MOCK_COUNTRIES } from '../../data/mockCountries'
-import { buildArcData, arcGlobeProps } from './arcConfig'
-import { pointGlobeProps } from './pointConfig'
-import { clampArcs } from '../../utils/geoUtils'
+import { buildArcData, type ArcDatum } from './arcConfig'
+import { clampArcs, arcAltitudeForValue } from '../../utils/geoUtils'
+import { getFlowColor } from '../../utils/colorScale'
 
 export function GlobeView() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -21,7 +21,9 @@ export function GlobeView() {
 
   useEffect(() => {
     if (!containerRef.current) return
-    const globe = Globe()(containerRef.current)
+    const container = containerRef.current
+
+    const globe = Globe()(container)
     globeRef.current = globe
 
     globe
@@ -29,13 +31,37 @@ export function GlobeView() {
       .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
       .atmosphereColor('#3a86ff')
       .atmosphereAltitude(0.15)
+      .width(container.clientWidth)
+      .height(container.clientHeight)
+      // Points
       .pointsData(MOCK_COUNTRIES)
+      .pointLat((d) => (d as Country).lat)
+      .pointLng((d) => (d as Country).lon)
+      .pointColor(() => '#ffffff')
+      .pointAltitude(0.01)
+      .pointRadius(0.4)
       .onPointClick((d) => setSelectedCountry((d as Country).iso3))
+      // Arcs
+      .arcStartLat((d) => (d as ArcDatum).startLat)
+      .arcStartLng((d) => (d as ArcDatum).startLng)
+      .arcEndLat((d) => (d as ArcDatum).endLat)
+      .arcEndLng((d) => (d as ArcDatum).endLng)
+      .arcColor((d) => getFlowColor((d as ArcDatum).flow.flow_type))
+      .arcAltitude(0.3)
+      .arcStroke((d) => arcAltitudeForValue((d as ArcDatum).flow.value_usd))
+      .arcDashLength(0.4)
+      .arcDashGap(0.2)
+      .arcDashAnimateTime(2000)
 
-    Object.assign(globe, pointGlobeProps)
-    Object.assign(globe, arcGlobeProps)
+    const onResize = () => {
+      globe.width(container.clientWidth).height(container.clientHeight)
+    }
+    window.addEventListener('resize', onResize)
 
-    return () => { globe._destructor?.() }
+    return () => {
+      window.removeEventListener('resize', onResize)
+      globe._destructor?.()
+    }
   }, [setSelectedCountry])
 
   useEffect(() => {
@@ -43,6 +69,9 @@ export function GlobeView() {
   }, [arcData])
 
   return (
-    <div ref={containerRef} className="w-full h-full" style={{ background: '#0a0a0f' }} />
+    <div
+      ref={containerRef}
+      style={{ width: '100%', height: '100%', background: '#0a0a0f' }}
+    />
   )
 }
