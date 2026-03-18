@@ -1,5 +1,6 @@
 import { GlobeView } from './components/Globe/GlobeView'
 import { Navbar } from './components/Navbar'
+import { CountryPanel } from './components/Panels/CountryPanel'
 
 export default function App() {
   return (
@@ -8,6 +9,7 @@ export default function App() {
       <div className="pt-14 w-full h-full">
         <GlobeView />
       </div>
+      <CountryPanel />
     </div>
   )
 }
