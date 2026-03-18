@@ -6,7 +6,7 @@ describe('formatUSD', () => {
     expect(formatUSD(1250.5)).toBe('USD 1.251M')
   })
 
-  it('formats billions (>=1000M) with B suffix', () => {
+  it('formats billions (>=10000M) with B suffix', () => {
     expect(formatUSD(48000)).toBe('USD 48.0B')
   })
 

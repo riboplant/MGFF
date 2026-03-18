@@ -1,5 +1,6 @@
 export function formatUSD(millions: number): string {
-  if (millions >= 10000) {
+  const rounded = Math.round(millions)
+  if (rounded >= 10000) {
     return `USD ${(millions / 1000).toFixed(1)}B`
   }
   if (Number.isInteger(millions)) {
