@@ -1,3 +1,5 @@
+import type { FlowType } from '../types'
+
 export const COLORS = {
   bg: '#0a0a0f',
   surface: '#12121a',
@@ -7,7 +9,7 @@ export const COLORS = {
   accent: '#3a86ff',
 } as const
 
-export const FLOW_LABEL: Record<string, string> = {
+export const FLOW_LABEL: Record<FlowType, string> = {
   FDI: 'Inversión Extranjera',
   REMITTANCES: 'Remesas',
   TRADE_EXPORT: 'Exportaciones',
