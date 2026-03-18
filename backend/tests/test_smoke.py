@@ -74,3 +74,9 @@ def test_countries_list_is_sorted_by_name():
     data = response.json()
     names = [c["name"] for c in data]
     assert names == sorted(names)
+
+
+def test_reload_endpoint():
+    response = client.post("/api/admin/reload")
+    assert response.status_code == 200
+    assert response.json() == {"status": "reloaded"}
