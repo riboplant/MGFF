@@ -1,0 +1,55 @@
+from fastapi import APIRouter, HTTPException, Query
+from typing import Optional
+from services import db, cache
+
+router = APIRouter()
+
+
+@router.get("/countries/{iso3}")
+def get_country(iso3: str, flow_type: Optional[str] = Query("FDI")):
+    key = cache.cache_key("country", iso3, flow_type)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    countries = db.query("SELECT * FROM countries WHERE iso3 = ?", [iso3])
+    if not countries:
+        raise HTTPException(status_code=404, detail=f"Country {iso3} not found")
+
+    country = countries[0]
+
+    # Top 5 partners by total value across all years for given flow_type
+    partners = db.query(
+        """
+        SELECT
+            CASE WHEN source_country = ? THEN target_country ELSE source_country END AS partner,
+            SUM(value_usd) AS total_value
+        FROM flows
+        WHERE (source_country = ? OR target_country = ?) AND flow_type = ?
+        GROUP BY partner
+        ORDER BY total_value DESC
+        LIMIT 5
+        """,
+        [iso3, iso3, iso3, flow_type],
+    )
+
+    inbound = db.query(
+        "SELECT SUM(value_usd) AS total FROM flows WHERE target_country = ? AND flow_type = ?",
+        [iso3, flow_type],
+    )
+    outbound = db.query(
+        "SELECT SUM(value_usd) AS total FROM flows WHERE source_country = ? AND flow_type = ?",
+        [iso3, flow_type],
+    )
+
+    result = {
+        **country,
+        "summary": {
+            "top_partners": [p["partner"] for p in partners],
+            "top_flow_type": flow_type,
+            "total_inbound_usd": inbound[0]["total"] or 0,
+            "total_outbound_usd": outbound[0]["total"] or 0,
+        },
+    }
+    cache.set(key, result)
+    return result

@@ -1,4 +1,4 @@
-import type { Flow, Country } from '../types'
+import type { Country } from '../types'
 
 export const MOCK_COUNTRIES: Country[] = [
   { iso3: 'USA', name: 'United States', name_es: 'Estados Unidos', region: 'North America', lat: 38.9, lon: -77.0, flag_emoji: '🇺🇸' },
@@ -32,48 +32,3 @@ export const MOCK_COUNTRIES: Country[] = [
   { iso3: 'EGY', name: 'Egypt', name_es: 'Egipto', region: 'Africa', lat: 30.1, lon: 31.2, flag_emoji: '🇪🇬' },
   { iso3: 'VNM', name: 'Vietnam', name_es: 'Vietnam', region: 'Southeast Asia', lat: 21.0, lon: 105.8, flag_emoji: '🇻🇳' },
 ]
-
-// Major FDI corridors with realistic magnitudes (millions USD)
-const CORRIDORS: Array<[string, string, number]> = [
-  ['USA', 'GBR', 8000], ['USA', 'CAN', 12000], ['USA', 'DEU', 5000],
-  ['USA', 'JPN', 4000], ['USA', 'NLD', 6000], ['USA', 'CHN', 3000],
-  ['USA', 'AUS', 2500], ['USA', 'FRA', 3500], ['USA', 'CHE', 4500],
-  ['USA', 'SGP', 2000], ['USA', 'BRA', 2000], ['USA', 'MEX', 3000],
-  ['CHN', 'USA', 1500], ['CHN', 'BRA', 1800], ['CHN', 'ARG', 800],
-  ['CHN', 'ZAF', 600], ['CHN', 'NGA', 500], ['CHN', 'AUS', 1200],
-  ['CHN', 'EGY', 700], ['CHN', 'VNM', 900], ['CHN', 'IDN', 1100],
-  ['DEU', 'USA', 6000], ['DEU', 'GBR', 3000], ['DEU', 'FRA', 2500],
-  ['DEU', 'POL', 1800], ['DEU', 'CHN', 2200], ['DEU', 'ESP', 1500],
-  ['GBR', 'USA', 7000], ['GBR', 'DEU', 2800], ['GBR', 'NLD', 3200],
-  ['GBR', 'IND', 1500], ['GBR', 'AUS', 2000], ['GBR', 'SGP', 1200],
-  ['JPN', 'USA', 5000], ['JPN', 'CHN', 2000], ['JPN', 'AUS', 1500],
-  ['JPN', 'IND', 1200], ['JPN', 'VNM', 1800], ['JPN', 'IDN', 1400],
-  ['NLD', 'USA', 5500], ['NLD', 'DEU', 2000], ['NLD', 'GBR', 3000],
-  ['SGP', 'IND', 2000], ['SGP', 'IDN', 1200], ['SGP', 'VNM', 800],
-  ['SAU', 'USA', 1500], ['SAU', 'EGY', 600], ['SAU', 'ARE', 800],
-  ['AUS', 'USA', 2200], ['AUS', 'GBR', 1800], ['BRA', 'ARG', 500],
-]
-
-function generateFlows(): Flow[] {
-  const flows: Flow[] = []
-  let id = 0
-  for (const [src, tgt, baseValue] of CORRIDORS) {
-    for (let year = 2000; year <= 2023; year++) {
-      // Simulate growth + noise using deterministic values (no Math.random for consistency)
-      const yearFactor = 1 + (year - 2000) * 0.04
-      const noiseIndex = (id % 7) / 10 + 0.7  // deterministic "noise" between 0.7 and 1.3
-      const value_usd = Math.max(10, Math.round(baseValue * yearFactor * noiseIndex))
-      flows.push({
-        flow_id: `f${id++}`,
-        source_country: src,
-        target_country: tgt,
-        year,
-        value_usd,
-        flow_type: 'FDI',
-      })
-    }
-  }
-  return flows
-}
-
-export const MOCK_FLOWS: Flow[] = generateFlows()

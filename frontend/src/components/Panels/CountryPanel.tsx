@@ -1,45 +1,25 @@
-import { useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useGlobeStore } from '../../store/globeStore'
 import { useFiltersStore } from '../../store/filtersStore'
-import { MOCK_FLOWS, MOCK_COUNTRIES } from '../../data/mockFlows'
+import { useCountry } from '../../hooks/useCountry'
+import { MOCK_COUNTRIES } from '../../data/mockCountries'
 import { CountryBarChart } from '../Charts/CountryBarChart'
-import { FlowDetails } from './FlowDetails'
 import { getFlowColor } from '../../utils/colorScale'
+import { formatUSD } from '../../utils/formatters'
 
 export function CountryPanel() {
   const { selectedCountry, setSelectedCountry } = useGlobeStore()
-  const { flowType, year } = useFiltersStore()
+  const { flowType } = useFiltersStore()
+  const { data: countryDetail, isLoading, isError } = useCountry()
 
   const country = MOCK_COUNTRIES.find((c) => c.iso3 === selectedCountry)
 
-  const topPartners = useMemo(() => {
-    if (!selectedCountry) return []
-    const totals = new Map<string, number>()
-    MOCK_FLOWS.filter(
-      (f) =>
-        f.flow_type === flowType &&
-        (f.source_country === selectedCountry || f.target_country === selectedCountry),
-    ).forEach((f) => {
-      const partner =
-        f.source_country === selectedCountry ? f.target_country : f.source_country
-      totals.set(partner, (totals.get(partner) ?? 0) + f.value_usd)
-    })
-    return [...totals.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([partner, value_usd]) => ({ partner, value_usd }))
-  }, [selectedCountry, flowType])
-
-  const countryFlows = useMemo(
-    () =>
-      MOCK_FLOWS.filter(
-        (f) =>
-          f.source_country === selectedCountry ||
-          f.target_country === selectedCountry,
-      ),
-    [selectedCountry],
-  )
+  const topPartners = countryDetail?.summary.top_partners.map((iso3) => {
+    const approxValue =
+      (countryDetail.summary.total_inbound_usd + countryDetail.summary.total_outbound_usd) /
+      countryDetail.summary.top_partners.length
+    return { partner: iso3, value_usd: approxValue }
+  }) ?? []
 
   return (
     <AnimatePresence>
@@ -72,25 +52,45 @@ export function CountryPanel() {
             </button>
           </div>
 
-          {/* Top partners */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-400 uppercase mb-2">
-              Top socios — {year}
-            </h3>
-            {topPartners.length > 0 ? (
-              <CountryBarChart data={topPartners} color={getFlowColor(flowType)} />
-            ) : (
-              <p className="text-sm text-slate-500">Sin datos disponibles</p>
-            )}
-          </div>
+          {isLoading && (
+            <p className="text-sm text-slate-400 animate-pulse">Cargando datos...</p>
+          )}
 
-          {/* Flow details */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-400 uppercase mb-2">
-              Por tipo — {year}
-            </h3>
-            <FlowDetails flows={countryFlows} year={year} />
-          </div>
+          {isError && (
+            <p className="text-sm text-red-400">Error al cargar datos.</p>
+          )}
+
+          {countryDetail && (
+            <>
+              {/* Summary totals */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="p-2 rounded" style={{ background: '#1e1e2e' }}>
+                  <p className="text-xs text-slate-400">Entradas</p>
+                  <p className="text-sm font-mono font-bold text-white">
+                    {formatUSD(countryDetail.summary.total_inbound_usd)}
+                  </p>
+                </div>
+                <div className="p-2 rounded" style={{ background: '#1e1e2e' }}>
+                  <p className="text-xs text-slate-400">Salidas</p>
+                  <p className="text-sm font-mono font-bold text-white">
+                    {formatUSD(countryDetail.summary.total_outbound_usd)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Top partners */}
+              <div>
+                <h3 className="text-xs font-semibold text-slate-400 uppercase mb-2">
+                  Top socios
+                </h3>
+                {topPartners.length > 0 ? (
+                  <CountryBarChart data={topPartners} color={getFlowColor(flowType)} />
+                ) : (
+                  <p className="text-sm text-slate-500">Sin datos disponibles</p>
+                )}
+              </div>
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
