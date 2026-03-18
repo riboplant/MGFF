@@ -50,7 +50,7 @@ def get_flows(
     result = {
         "flows": flows,
         "total": len(flows),
-        "metadata": {"year_range": [year_range["min_year"], year_range["max_year"]]},
+        "metadata": {"year_range": [int(year_range["min_year"]), int(year_range["max_year"])]},
     }
     cache.set(key, result)
     return result

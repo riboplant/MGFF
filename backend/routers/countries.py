@@ -1,6 +1,15 @@
+import math
 from fastapi import APIRouter, HTTPException, Query
 from typing import Optional
 from services import db, cache
+
+
+def _safe(value) -> float:
+    """Return 0.0 for None or NaN (SUM of empty set)."""
+    if value is None:
+        return 0.0
+    f = float(value)
+    return 0.0 if math.isnan(f) else f
 
 router = APIRouter()
 
@@ -47,8 +56,8 @@ def get_country(iso3: str, flow_type: Optional[str] = Query("FDI")):
         "summary": {
             "top_partners": [p["partner"] for p in partners],
             "top_flow_type": flow_type,
-            "total_inbound_usd": inbound[0]["total"] or 0,
-            "total_outbound_usd": outbound[0]["total"] or 0,
+            "total_inbound_usd": _safe(inbound[0]["total"]),
+            "total_outbound_usd": _safe(outbound[0]["total"]),
         },
     }
     cache.set(key, result)
