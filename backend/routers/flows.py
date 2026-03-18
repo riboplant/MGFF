@@ -40,7 +40,7 @@ def get_flows(
     where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
     flows = db.query(
-        f"SELECT flow_id, source_country AS source, target_country AS target, year, value_usd, flow_type "
+        f"SELECT flow_id, source_country, target_country, year, value_usd, flow_type "
         f"FROM flows {where} ORDER BY value_usd DESC LIMIT ?",
         params + [limit],
     )
