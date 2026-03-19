@@ -16,10 +16,12 @@ app.add_middleware(
 )
 
 from routers import flows, countries  # noqa: E402
+
 app.include_router(flows.router, prefix="/api")
 app.include_router(countries.router, prefix="/api")
 
 from services import db as _db  # noqa: E402
+from services import cache as _cache  # noqa: E402
 
 
 @app.post("/api/admin/reload")
@@ -28,8 +30,10 @@ def reload_data():
     # Guarded by APP_ENV check; returns 404 in any non-development environment.
     if os.getenv("APP_ENV", "development") != "development":
         from fastapi import HTTPException
+
         raise HTTPException(status_code=404)
     _db.reset()
+    _cache.clear()
     return {"status": "reloaded"}
 
 

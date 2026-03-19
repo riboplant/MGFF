@@ -4,7 +4,7 @@ import type { Country } from '../../types'
 import { useGlobeStore } from '../../store/globeStore'
 import { useFlows } from '../../hooks/useFlows'
 import { buildArcData, type ArcDatum } from './arcConfig'
-import { clampArcs, arcAltitudeForValue, arcAltitudeForDistance } from '../../utils/geoUtils'
+import { clampArcs, arcStrokeForFlow, arcAltitudeForDistance } from '../../utils/geoUtils'
 import { getFlowColor } from '../../utils/colorScale'
 
 interface Props {
@@ -39,7 +39,7 @@ export function GlobeView({ countries }: Props) {
       .width(container.clientWidth)
       .height(container.clientHeight)
       // Points
-      .pointsData(countries)
+      .pointsData([])
       .pointLat((d: object) => (d as Country).lat)
       .pointLng((d: object) => (d as Country).lon)
       .pointColor(() => '#ffffff')
@@ -56,7 +56,7 @@ export function GlobeView({ countries }: Props) {
         (d as ArcDatum).startLat, (d as ArcDatum).startLng,
         (d as ArcDatum).endLat, (d as ArcDatum).endLng,
       ))
-      .arcStroke((d: object) => arcAltitudeForValue((d as ArcDatum).flow.value_usd))
+      .arcStroke((d: object) => arcStrokeForFlow((d as ArcDatum).flow))
       .arcDashLength(0.4)
       .arcDashGap(0.2)
       .arcDashAnimateTime(2000)

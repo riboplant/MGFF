@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useFiltersStore } from '../store/filtersStore'
 import type { FlowsResponse } from '../types'
 
-const API_BASE = 'http://localhost:8000'
+const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
 export function useFlows() {
   const { flowType, year } = useFiltersStore()

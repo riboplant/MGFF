@@ -21,9 +21,13 @@ def get_flows(
 
     conditions = []
     params = []
+    scope_conditions = []
+    scope_params = []
     if flow_type:
         conditions.append("flow_type = ?")
         params.append(flow_type)
+        scope_conditions.append("flow_type = ?")
+        scope_params.append(flow_type)
     if year_from:
         conditions.append("year >= ?")
         params.append(year_from)
@@ -33,11 +37,16 @@ def get_flows(
     if source:
         conditions.append("source_country = ?")
         params.append(source)
+        scope_conditions.append("source_country = ?")
+        scope_params.append(source)
     if target:
         conditions.append("target_country = ?")
         params.append(target)
+        scope_conditions.append("target_country = ?")
+        scope_params.append(target)
 
     where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    scope_where = f"WHERE {' AND '.join(scope_conditions)}" if scope_conditions else ""
 
     flows = db.query(
         f"SELECT flow_id, source_country, target_country, year, value_usd, flow_type "
@@ -45,12 +54,22 @@ def get_flows(
         params + [limit],
     )
 
-    year_range = db.query("SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM flows")[0]
+    year_range = db.query(
+        f"SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM flows {scope_where}",
+        scope_params,
+    )[0]
+
+    if year_range["min_year"] is None or year_range["max_year"] is None:
+        year_range = db.query(
+            "SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM flows"
+        )[0]
 
     result = {
         "flows": flows,
         "total": len(flows),
-        "metadata": {"year_range": [int(year_range["min_year"]), int(year_range["max_year"])]},
+        "metadata": {
+            "year_range": [int(year_range["min_year"]), int(year_range["max_year"])]
+        },
     }
     cache.set(key, result)
     return result

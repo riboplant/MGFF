@@ -26,7 +26,10 @@ export interface Country {
 }
 
 export interface CountrySummary {
-  top_partners: string[]
+  top_partners: Array<{
+    iso3: string
+    total_value: number
+  }>
   top_flow_type: FlowType
   total_inbound_usd: number
   total_outbound_usd: number

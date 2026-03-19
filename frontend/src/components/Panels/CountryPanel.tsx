@@ -18,12 +18,10 @@ export function CountryPanel({ countries }: Props) {
 
   const country = countries.find((c) => c.iso3 === selectedCountry)
 
-  const topPartners = countryDetail?.summary.top_partners.map((iso3) => {
-    const approxValue =
-      (countryDetail.summary.total_inbound_usd + countryDetail.summary.total_outbound_usd) /
-      countryDetail.summary.top_partners.length
-    return { partner: iso3, value_usd: approxValue }
-  }) ?? []
+  const topPartners = countryDetail?.summary.top_partners.map((partner) => ({
+    partner: partner.iso3,
+    value_usd: partner.total_value,
+  })) ?? []
 
   return (
     <AnimatePresence>

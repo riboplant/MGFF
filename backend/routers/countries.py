@@ -11,6 +11,7 @@ def _safe(value) -> float:
     f = float(value)
     return 0.0 if math.isnan(f) else f
 
+
 router = APIRouter()
 
 
@@ -65,7 +66,13 @@ def get_country(iso3: str, flow_type: Optional[str] = Query("FDI")):
     result = {
         **country,
         "summary": {
-            "top_partners": [p["partner"] for p in partners],
+            "top_partners": [
+                {
+                    "iso3": p["partner"],
+                    "total_value": _safe(p["total_value"]),
+                }
+                for p in partners
+            ],
             "top_flow_type": flow_type,
             "total_inbound_usd": _safe(inbound[0]["total"]),
             "total_outbound_usd": _safe(outbound[0]["total"]),

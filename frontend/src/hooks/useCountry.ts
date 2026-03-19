@@ -3,7 +3,7 @@ import { useGlobeStore } from '../store/globeStore'
 import { useFiltersStore } from '../store/filtersStore'
 import type { CountryDetail } from '../types'
 
-const API_BASE = 'http://localhost:8000'
+const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
 export function useCountry() {
   const { selectedCountry } = useGlobeStore()

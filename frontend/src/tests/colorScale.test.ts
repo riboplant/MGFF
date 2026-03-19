@@ -15,7 +15,7 @@ describe('getFlowColor', () => {
   })
 
   it('returns the correct color for TRADE_IMPORT', () => {
-    expect(getFlowColor('TRADE_IMPORT')).toBe('#ffbe0b')
+    expect(getFlowColor('TRADE_IMPORT')).toBe('#ff6b00')
   })
 
   it('returns the correct color for DEBT', () => {

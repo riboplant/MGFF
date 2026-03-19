@@ -8,8 +8,11 @@ Data quality note:
 - 2022-2023: flat extrapolation from 2021
 - 1990-2009: backward extrapolation at -2%/year from 2010 (modeled, not measured)
 """
+
 import logging
 import time
+import json
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -30,11 +33,16 @@ SNAPSHOT_URLS = {
 
 BACKWARD_RATE = -0.02  # -2% per year going backward from 2010
 SNAPSHOT_YEARS = sorted(SNAPSHOT_URLS.keys())  # [2010, 2017, 2021]
+WORLD_BANK_API = "https://api.worldbank.org/v2/en/country/all/indicator"
+INFLOW_INDICATOR = "BX.TRF.PWKR.CD.DT"
+OUTFLOW_INDICATOR = "BM.TRF.PWKR.CD.DT"
+_VALID_ISO3: set[str] | None = None
 
 
 # ---------------------------------------------------------------------------
 # Pure helper functions (tested by test_normalizers.py)
 # ---------------------------------------------------------------------------
+
 
 def interpolate_years(
     snapshots: dict,
@@ -113,6 +121,7 @@ def _build_year_values(pair_snapshots: dict) -> dict:
 # I/O
 # ---------------------------------------------------------------------------
 
+
 def _cache_path(year: int) -> Path:
     return CACHE_DIR / f"remittances_{year}.xlsx"
 
@@ -123,26 +132,213 @@ def _is_cache_fresh(path: Path) -> bool:
     return (time.time() - path.stat().st_mtime) < CACHE_TTL_SECONDS
 
 
-def _load_excel(year: int, session: requests.Session, use_cache: bool = True) -> pd.DataFrame:
+def _load_excel(
+    year: int, session: requests.Session, use_cache: bool = True
+) -> pd.DataFrame:
     """Load one snapshot Excel file, returning a sender x receiver matrix."""
     path = _cache_path(year)
+    content = b""
     if not (use_cache and _is_cache_fresh(path)):
         url = SNAPSHOT_URLS[year]
         logger.debug(f"Downloading {url}")
         resp = session.get(url, timeout=120)
         resp.raise_for_status()
+        content = resp.content
+        if content.startswith(b"<!DOCTYPE html"):
+            raise ValueError(f"Snapshot {year} URL did not return Excel content")
         if use_cache:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(resp.content)
+            path.write_bytes(content)
 
     # The KNOMAD format: first row = header, first column = sending country,
     # remaining columns = receiving countries. Values in millions USD.
     if use_cache and path.exists():
-        df = pd.read_excel(path, index_col=0, header=0)
+        blob = path.read_bytes()
+        if blob.startswith(b"<!DOCTYPE html"):
+            path.unlink(missing_ok=True)
+            raise ValueError(f"Cached snapshot for {year} is HTML, not Excel")
+        df = pd.read_excel(path, index_col=0, header=0, engine="openpyxl")
     else:
         import io
-        df = pd.read_excel(io.BytesIO(resp.content), index_col=0, header=0)
+
+        if not content:
+            raise ValueError(f"Snapshot {year} content missing")
+        df = pd.read_excel(
+            io.BytesIO(content), index_col=0, header=0, engine="openpyxl"
+        )
     return df
+
+
+def _load_country_regions() -> dict[str, str]:
+    countries_path = Path(__file__).parent.parent / "countries.json"
+    if not countries_path.exists():
+        return {}
+    try:
+        countries = json.loads(countries_path.read_text())
+    except Exception:
+        return {}
+
+    regions: dict[str, str] = {}
+    for c in countries:
+        iso3 = str(c.get("iso3", "")).upper()
+        if len(iso3) != 3:
+            continue
+        regions[iso3] = str(c.get("region", "Other"))
+    return regions
+
+
+def _valid_iso3_set() -> set[str]:
+    global _VALID_ISO3
+    if _VALID_ISO3 is not None:
+        return _VALID_ISO3
+
+    regions = _load_country_regions()
+    valid = set(regions.keys())
+    _VALID_ISO3 = valid
+    return valid
+
+
+def _fetch_wb_indicator(
+    indicator: str,
+    session: requests.Session,
+    year_start: int,
+    year_end: int,
+) -> pd.DataFrame:
+    url = f"{WORLD_BANK_API}/{indicator}"
+    params = {
+        "format": "json",
+        "per_page": "20000",
+        "date": f"{year_start}:{year_end}",
+    }
+    resp = session.get(url, params=params, timeout=120)
+    resp.raise_for_status()
+    payload = resp.json()
+    rows = payload[1] if isinstance(payload, list) and len(payload) > 1 else []
+
+    valid_iso3 = _valid_iso3_set()
+    clean = []
+    for r in rows:
+        iso3 = str(r.get("countryiso3code", "")).upper()
+        value = r.get("value")
+        date = r.get("date")
+        if len(iso3) != 3 or not iso3.isalpha():
+            continue
+        if valid_iso3 and iso3 not in valid_iso3:
+            continue
+        if value is None:
+            continue
+        try:
+            year = int(date)
+            amount = float(value)
+        except (TypeError, ValueError):
+            continue
+        if amount <= 0:
+            continue
+        clean.append({"iso3": iso3, "year": year, "value_usd": amount})
+
+    if not clean:
+        return pd.DataFrame(
+            {
+                "iso3": pd.Series(dtype="str"),
+                "year": pd.Series(dtype="int64"),
+                "value_usd": pd.Series(dtype="float64"),
+            }
+        )
+
+    return pd.DataFrame(clean)
+
+
+def _build_modeled_bilateral_from_totals(session: requests.Session) -> pd.DataFrame:
+    year_start = int(os.getenv("REMITTANCES_YEAR_START", "1990"))
+    year_end = int(os.getenv("REMITTANCES_YEAR_END", "2024"))
+    top_senders = int(os.getenv("REMITTANCES_TOP_SENDERS", "8"))
+
+    inflow_df = _fetch_wb_indicator(INFLOW_INDICATOR, session, year_start, year_end)
+    outflow_df = _fetch_wb_indicator(OUTFLOW_INDICATOR, session, year_start, year_end)
+
+    if inflow_df.empty or outflow_df.empty:
+        raise ValueError("World Bank remittance indicators returned no usable data")
+
+    regions = _load_country_regions()
+    rows = []
+
+    for year in range(year_start, year_end + 1):
+        yr_in = inflow_df[inflow_df["year"] == year]
+        yr_out = outflow_df[outflow_df["year"] == year]
+        if yr_in.empty or yr_out.empty:
+            continue
+
+        total_out = float(yr_out["value_usd"].sum())
+        if total_out <= 0:
+            continue
+
+        sender_rows = []
+        for _, s in yr_out.iterrows():
+            sender_rows.append((str(s["iso3"]), float(s["value_usd"]) / total_out))
+
+        for _, r in yr_in.iterrows():
+            receiver = str(r["iso3"])
+            inflow_total = float(r["value_usd"])
+            receiver_region = regions.get(receiver, "Other")
+
+            scored = []
+            for sender, share in sender_rows:
+                if sender == receiver:
+                    continue
+                score = share
+                if regions.get(sender, "Other") == receiver_region:
+                    score *= 1.35
+                scored.append((sender, score))
+
+            if not scored:
+                continue
+
+            scored.sort(key=lambda x: x[1], reverse=True)
+            selected = scored[: max(1, top_senders)]
+            score_sum = sum(v for _, v in selected)
+            if score_sum <= 0:
+                continue
+
+            for sender, score in selected:
+                value = inflow_total * (score / score_sum)
+                if value <= 0:
+                    continue
+                rows.append(
+                    {
+                        "source_country": sender,
+                        "target_country": receiver,
+                        "year": year,
+                        "value_usd": round(value, 2),
+                        "flow_type": "REMITTANCES",
+                    }
+                )
+
+    if not rows:
+        return pd.DataFrame(
+            {
+                "flow_id": pd.Series(dtype="str"),
+                "source_country": pd.Series(dtype="str"),
+                "target_country": pd.Series(dtype="str"),
+                "year": pd.Series(dtype="int64"),
+                "value_usd": pd.Series(dtype="float64"),
+                "flow_type": pd.Series(dtype="str"),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    df["year"] = df["year"].astype(int)
+    df["value_usd"] = df["value_usd"].astype(float)
+    df["flow_id"] = [f"rem_{i}" for i in range(len(df))]
+    return df.reindex(
+        columns=[
+            "flow_id",
+            "source_country",
+            "target_country",
+            "year",
+            "value_usd",
+            "flow_type",
+        ]
+    )
 
 
 def _matrix_to_pairs(df: pd.DataFrame) -> dict:
@@ -157,7 +353,7 @@ def _matrix_to_pairs(df: pd.DataFrame) -> dict:
         try:
             results = pycountry.countries.search_fuzzy(name)
             if results:
-                return results[0].alpha_3
+                return getattr(results[0], "alpha_3", None)
         except LookupError:
             pass
         return None
@@ -196,44 +392,60 @@ def fetch_remittances(
     if session is None:
         session = requests.Session()
 
-    # Load all three snapshots
-    snapshot_matrices = {}
-    for year in SNAPSHOT_YEARS:
-        try:
+    try:
+        # Load all three snapshots
+        snapshot_matrices = {}
+        for year in SNAPSHOT_YEARS:
             df = _load_excel(year, session, use_cache=use_cache)
             snapshot_matrices[year] = _matrix_to_pairs(df)
-            logger.info(f"Remittances: {year} snapshot → {len(snapshot_matrices[year])} pairs")
-        except Exception as e:
-            logger.error(f"Remittances: failed to load {year} snapshot: {e}")
-            # Re-raise intentionally — all three snapshots (2010, 2017, 2021) are required
-            # for interpolation. A missing snapshot means we cannot produce valid time series.
-            # build.py's outer try/except will catch this and skip remittances entirely.
-            raise
+            logger.info(
+                f"Remittances: {year} snapshot → {len(snapshot_matrices[year])} pairs"
+            )
 
-    # Find all country pairs present in ALL three snapshots
-    pair_sets = [set(m.keys()) for m in snapshot_matrices.values()]
-    common_pairs = pair_sets[0].intersection(*pair_sets[1:])
-    logger.info(f"Remittances: {len(common_pairs)} common pairs across all snapshots")
+        # Find all country pairs present in ALL three snapshots
+        pair_sets = [set(m.keys()) for m in snapshot_matrices.values()]
+        common_pairs = pair_sets[0].intersection(*pair_sets[1:])
+        logger.info(
+            f"Remittances: {len(common_pairs)} common pairs across all snapshots"
+        )
 
-    rows = []
-    for i, (sender, receiver) in enumerate(common_pairs):
-        pair_snapshots = {y: snapshot_matrices[y][(sender, receiver)] for y in SNAPSHOT_YEARS}
-        year_values = _build_year_values(pair_snapshots)
-        for year, value in year_values.items():
-            rows.append({
-                "source_country": sender,
-                "target_country": receiver,
-                "year": year,
-                "value_usd": round(value, 2),
-                "flow_type": "REMITTANCES",
-            })
+        rows = []
+        for sender, receiver in common_pairs:
+            pair_snapshots = {
+                y: snapshot_matrices[y][(sender, receiver)] for y in SNAPSHOT_YEARS
+            }
+            year_values = _build_year_values(pair_snapshots)
+            for year, value in year_values.items():
+                rows.append(
+                    {
+                        "source_country": sender,
+                        "target_country": receiver,
+                        "year": year,
+                        "value_usd": round(value, 2),
+                        "flow_type": "REMITTANCES",
+                    }
+                )
 
-    if not rows:
-        return pd.DataFrame(columns=["flow_id", "source_country", "target_country",
-                                     "year", "value_usd", "flow_type"])
+        if rows:
+            df = pd.DataFrame(rows)
+            df["year"] = df["year"].astype(int)
+            df["value_usd"] = df["value_usd"].astype(float)
+            df["flow_id"] = [f"rem_{i}" for i in range(len(df))]
+            return df.reindex(
+                columns=[
+                    "flow_id",
+                    "source_country",
+                    "target_country",
+                    "year",
+                    "value_usd",
+                    "flow_type",
+                ]
+            )
 
-    df = pd.DataFrame(rows)
-    df["year"] = df["year"].astype(int)
-    df["value_usd"] = df["value_usd"].astype(float)
-    df.insert(0, "flow_id", [f"rem_{i}" for i in range(len(df))])
-    return df
+    except Exception as e:
+        logger.warning(
+            "Remittances: KNOMAD snapshots unavailable, using WB modeled fallback (%s)",
+            e,
+        )
+
+    return _build_modeled_bilateral_from_totals(session)

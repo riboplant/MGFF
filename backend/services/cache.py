@@ -16,3 +16,7 @@ def get(key: str):
 
 def set(key: str, value) -> None:
     _cache[key] = value
+
+
+def clear() -> None:
+    _cache.clear()

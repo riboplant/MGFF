@@ -4,6 +4,22 @@ export function arcAltitudeForValue(value_usd: number): number {
   return Math.log(Math.max(value_usd, 10)) / 10
 }
 
+export function arcStrokeForFlow(flow: Flow): number {
+  const value = Math.max(flow.value_usd, 1)
+  const magnitude = Math.log10(value + 1)
+
+  if (flow.flow_type === 'TRADE_EXPORT' || flow.flow_type === 'TRADE_IMPORT') {
+    const base = flow.flow_type === 'TRADE_IMPORT' ? 0.04 : 0.03
+    return Math.min(0.2, base + magnitude * 0.012)
+  }
+
+  if (flow.flow_type === 'DEBT') {
+    return Math.min(0.28, 0.04 + magnitude * 0.018)
+  }
+
+  return Math.min(0.34, 0.05 + magnitude * 0.02)
+}
+
 export function arcAltitudeForDistance(
   lat1: number, lng1: number,
   lat2: number, lng2: number,

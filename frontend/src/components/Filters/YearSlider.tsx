@@ -1,7 +1,7 @@
 import { useFiltersStore } from '../../store/filtersStore'
 
-const MIN_YEAR = 2000
-const MAX_YEAR = 2023
+const MIN_YEAR = 1990
+const MAX_YEAR = 2024
 
 export function YearSlider() {
   const { year, setYear } = useFiltersStore()

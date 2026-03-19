@@ -1,4 +1,5 @@
 import sys, os
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pandas as pd
@@ -10,18 +11,22 @@ class TestIso2ToFlag:
 
     def test_us_flag(self):
         from build import iso2_to_flag
+
         assert iso2_to_flag("US") == "🇺🇸"
 
     def test_de_flag(self):
         from build import iso2_to_flag
+
         assert iso2_to_flag("DE") == "🇩🇪"
 
     def test_br_flag(self):
         from build import iso2_to_flag
+
         assert iso2_to_flag("BR") == "🇧🇷"
 
     def test_lowercase(self):
         from build import iso2_to_flag
+
         assert iso2_to_flag("us") == "🇺🇸"
 
 
@@ -30,6 +35,7 @@ class TestRemittanceInterpolation:
 
     def test_interpolate_between_snapshots(self):
         from fetchers.fetch_remittances import interpolate_years
+
         # snapshots at year 10 (value=100) and year 20 (value=200)
         result = interpolate_years({10: 100.0, 20: 200.0}, start=10, end=20)
         assert result[10] == pytest.approx(100.0)
@@ -38,15 +44,20 @@ class TestRemittanceInterpolation:
 
     def test_extrapolate_flat_forward(self):
         from fetchers.fetch_remittances import extrapolate_flat
-        result = extrapolate_flat(base_value=500.0, base_year=2021, target_years=[2022, 2023])
+
+        result = extrapolate_flat(
+            base_value=500.0, base_year=2021, target_years=[2022, 2023]
+        )
         assert result[2022] == pytest.approx(500.0)
         assert result[2023] == pytest.approx(500.0)
 
     def test_extrapolate_backward_decay(self):
         from fetchers.fetch_remittances import extrapolate_backward
+
         # base 2010 = 100, rate = -0.02/year
-        result = extrapolate_backward(base_value=100.0, base_year=2010,
-                                      target_years=range(2008, 2011), rate=-0.02)
+        result = extrapolate_backward(
+            base_value=100.0, base_year=2010, target_years=range(2008, 2011), rate=-0.02
+        )
         # 2010 -> 100, 2009 -> 100 * 1.02 ≈ 102, 2008 -> 100 * 1.02^2 ≈ 104.04
         assert result[2010] == pytest.approx(100.0)
         assert result[2009] == pytest.approx(102.0, rel=1e-3)
@@ -56,7 +67,14 @@ class TestRemittanceInterpolation:
 class TestFetchTradeSchema:
     """fetch_trade() output has correct columns and dtypes (offline)."""
 
-    FLOW_COLS = ["flow_id", "source_country", "target_country", "year", "value_usd", "flow_type"]
+    FLOW_COLS = [
+        "flow_id",
+        "source_country",
+        "target_country",
+        "year",
+        "value_usd",
+        "flow_type",
+    ]
 
     def _make_sdmx_response(self, reporter_iso2: str) -> dict:
         """Minimal SDMX-JSON response fixture for one reporter, one partner, two years."""
@@ -117,27 +135,36 @@ class TestFetchTradeSchema:
 class TestFetchFDISchema:
     """fetch_fdi() output has correct columns and dtypes (offline)."""
 
-    FLOW_COLS = ["flow_id", "source_country", "target_country", "year", "value_usd", "flow_type"]
+    FLOW_COLS = [
+        "flow_id",
+        "source_country",
+        "target_country",
+        "year",
+        "value_usd",
+        "flow_type",
+    ]
 
     def _make_oecd_response(self) -> dict:
         """Minimal OECD SDMX-JSON response fixture."""
         return {
-            "dataSets": [{
-                "observations": {
-                    "0:0:1:0:0": [1500.0, 0]
-                }
-            }],
+            "dataSets": [{"observations": {"0:0:1:0:0": [1500.0, 0]}}],
             "structure": {
                 "dimensions": {
                     "observation": [
-                        {"id": "FLOW_TYPE", "values": [{"id": "INFLOWS"}, {"id": "OUTFLOWS"}]},
+                        {
+                            "id": "FLOW_TYPE",
+                            "values": [{"id": "INFLOWS"}, {"id": "OUTFLOWS"}],
+                        },
                         {"id": "REPORTING_COUNTRY", "values": [{"id": "US"}]},
-                        {"id": "PARTNER_COUNTRY", "values": [{"id": "_T"}, {"id": "DE"}]},
+                        {
+                            "id": "PARTNER_COUNTRY",
+                            "values": [{"id": "_T"}, {"id": "DE"}],
+                        },
                         {"id": "SECTOR", "values": [{"id": "TOTAL"}]},
                         {"id": "TIME_PERIOD", "values": [{"id": "2020"}]},
                     ]
                 }
-            }
+            },
         }
 
     def test_fetch_fdi_returns_correct_schema(self):
@@ -161,22 +188,33 @@ class TestGenerateDebtRows:
 
     def test_returns_dataframe(self):
         from generate_synthetic import generate_debt_rows
+
         df = generate_debt_rows()
         assert isinstance(df, pd.DataFrame)
 
     def test_only_debt_rows(self):
         from generate_synthetic import generate_debt_rows
+
         df = generate_debt_rows()
         assert (df["flow_type"] == "DEBT").all()
 
-    def test_year_range_1990_2023(self):
+    def test_year_range_1990_2024(self):
         from generate_synthetic import generate_debt_rows
+
         df = generate_debt_rows()
         assert df["year"].min() == 1990
-        assert df["year"].max() == 2023
+        assert df["year"].max() == 2024
 
     def test_required_columns(self):
         from generate_synthetic import generate_debt_rows
+
         df = generate_debt_rows()
-        for col in ["flow_id", "source_country", "target_country", "year", "value_usd", "flow_type"]:
+        for col in [
+            "flow_id",
+            "source_country",
+            "target_country",
+            "year",
+            "value_usd",
+            "flow_type",
+        ]:
             assert col in df.columns

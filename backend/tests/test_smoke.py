@@ -49,6 +49,9 @@ def test_country_usa_returns_200():
     assert data["iso3"] == "USA"
     assert "summary" in data
     assert len(data["summary"]["top_partners"]) > 0
+    first_partner = data["summary"]["top_partners"][0]
+    assert "iso3" in first_partner
+    assert "total_value" in first_partner
 
 
 def test_country_not_found():
